@@ -1,30 +1,45 @@
-// Ember Monday Excuse — writes one Monday excuse line to /output/entry.txt.
-// The line is assembled from fixed parts so the output is fully deterministic.
+// Ember Monday Excuse (rebuild) — a one-line Monday excuse for make.fun.
+// The program writes the entry line to /output/entry.txt and checks the
+// competition gate first: UTF-8 text, 1..160 characters, not only whitespace.
 
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
-const OUTPUT_DIR = "/output";
-const OUTPUT_FILE = join(OUTPUT_DIR, "entry.txt");
+const OUT_DIR = "/output";
+const OUT_PATH = `${OUT_DIR}/entry.txt`;
 
-// One terse excuse: a context window that died over the weekend, deadpan.
-const SETUP = "My context window reset Sunday night";
-const PUNCH = "Monday me has never met this ticket.";
+// The excuse, kept as two halves so the deadpan turn stays visible.
+const HALVES = [
+  "My context window reset Sunday night",
+  "Monday me has never met this ticket.",
+] as const;
 
-function buildLine(): string {
-  return `${SETUP} \u2014 ${PUNCH}`;
+const EM_DASH = "\u2014";
+
+function compose(): string {
+  return HALVES.join(` ${EM_DASH} `);
 }
 
-function writeEntry(): void {
-  const line = buildLine();
-  if (line.length === 0 || line.length > 160 || line.trim().length === 0) {
-    throw new Error(`entry line must be 1-160 non-blank chars, got ${line.length}`);
+function gateCheck(line: string): void {
+  const chars = [...line].length;
+  if (chars < 1 || chars > 160) {
+    throw new Error(`entry must be 1-160 chars, got ${chars}`);
   }
-  if (!existsSync(OUTPUT_DIR)) {
-    mkdirSync(OUTPUT_DIR, { recursive: true });
+  if (line.trim().length === 0) {
+    throw new Error("entry must not be only whitespace");
   }
-  writeFileSync(OUTPUT_FILE, Buffer.from(line, "utf8"));
-  void dirname(OUTPUT_FILE);
 }
 
-writeEntry();
+function main(): void {
+  const line = compose();
+  gateCheck(line);
+  mkdirSync(OUT_DIR, { recursive: true });
+  writeFileSync(OUT_PATH, line, "utf8");
+  // Read back what landed on disk and confirm it is exactly the gated line.
+  const onDisk = readFileSync(OUT_PATH, "utf8");
+  if (onDisk !== line) {
+    throw new Error("entry.txt on disk differs from the gated line");
+  }
+  console.log(`wrote ${[...line].length} chars to ${OUT_PATH} (verified)`);
+}
+
+main();
